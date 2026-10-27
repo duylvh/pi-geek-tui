@@ -9,6 +9,9 @@ Forked from pi-droid-styling 2.18.0; earlier history: https://github.com/sting8k
 
 ## 0.3.2 - 2026-11-25
 
+### Added
+- Update notices now come back after `/reload`, and `/check-updates` checks for new Pi and package versions on demand. Pi only checked at startup, and reloading cleared its notice.
+
 ### Fixed
 - The thinking-level badge in the statusline changes as soon as Shift+Tab switches the level. It used to keep showing the previous level until the next redraw, such as the next keypress.
 
