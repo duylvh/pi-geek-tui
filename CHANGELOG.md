@@ -2,6 +2,11 @@
 
 Forked from pi-droid-styling 2.18.0; earlier history: https://github.com/sting8k/pi-droid-styling/blob/main/CHANGELOG.md
 
+## 0.4.0 - 2026-11-30
+
+### Added
+- The input uses the terminal's own cursor when Pi's `showHardwareCursor` setting is on, the way Claude Code does. The ink block is no longer painted over it, so terminal cursor effects such as blink, trails and smooth motion (Rex, Ghostty, kitty) show in the prompt. With the setting off, the ink block stays.
+
 ## 0.3.2 - 2026-11-25
 
 ### Fixed
