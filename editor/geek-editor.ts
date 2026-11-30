@@ -267,7 +267,9 @@ export class GeekEditor extends CustomEditor {
 				const col = clamp(cursor.col, 0, line.length);
 				const after = line.slice(col);
 				const glyph = firstCodePoint(after);
-				const block = geekBg("ink", geekFg("bg", glyph || " "));
+				// With Pi's hardware cursor on, the terminal draws the cursor (and its blink/trail effects) at the marker.
+				const native = this.focused && this.renderHost?.getShowHardwareCursor?.() === true;
+				const block = native ? glyph : geekBg("ink", geekFg("bg", glyph || " "));
 				line = `${colorImageTokens(line.slice(0, col))}${this.focused ? CURSOR_MARKER : ""}${block}${colorImageTokens(glyph ? after.slice(glyph.length) : after)}`;
 			} else {
 				line = colorImageTokens(line);

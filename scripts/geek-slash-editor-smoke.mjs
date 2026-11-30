@@ -254,6 +254,24 @@ expect("menu disappears with the autocomplete", headIndex(editor.render(100).map
 	close();
 }
 
+// Native cursor: with Pi's hardware cursor on, the terminal draws the cursor at the marker, so no ink block is painted.
+{
+	const inputRow = (hardware) => {
+		const host = { requestRender() {}, terminal: { rows: 40, columns: 100 }, getShowHardwareCursor: () => hardware };
+		const e = new GeekEditor(host, editorTheme, { matches: () => false, getKeys: () => [] }, {
+			cwd: join(built.workDir, "proj"), getContextUsage: () => undefined, getModelInfo: () => undefined,
+			getBranch: () => null, getFooterStatus: () => null, getTokenUsage: () => null,
+		});
+		e.focused = true;
+		e.setText("hi");
+		return e.render(100).find((row) => strip(row).includes("› hi")) ?? "";
+	};
+	const inkBlock = "\x1b[48;2;216;212;180m";
+	expect("fake cursor: ink block drawn", inputRow(false).includes(inkBlock), JSON.stringify(inputRow(false)));
+	const native = inputRow(true);
+	expect("native cursor: marker kept, no ink block", native.includes("\x1b_pi:c\x07") && !native.includes(inkBlock), JSON.stringify(native));
+}
+
 console.log(rows.join("\n"));
 rmSync(built.workDir, { recursive: true, force: true });
 if (failures.length) {
