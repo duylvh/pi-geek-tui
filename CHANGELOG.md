@@ -2,7 +2,7 @@
 
 Forked from pi-droid-styling 2.18.0; earlier history: https://github.com/sting8k/pi-droid-styling/blob/main/CHANGELOG.md
 
-## Unreleased
+## 0.4.1 - 2026-11-30
 
 ### Added
 - Update notices now come back after `/reload`, and `/check-updates` checks for new Pi and package versions on demand. Pi only checked at startup, and reloading cleared its notice.
