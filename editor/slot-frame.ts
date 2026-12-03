@@ -14,58 +14,25 @@ import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { GEEK_PREFIX_WIDTH } from "../presentation/geek-rows.js";
 import { geekBg, geekFg } from "../theme/geek-palette.js";
 import { FloatPane } from "./float-pane.js";
+import { isBoxFrame, PAD, panelRow, plain, unframeBox } from "./panel-rows.js";
 
 /** Components that already render grammar rows (GeekEditor) set this on their prototype. */
 export const OWN_EDITOR_ROWS = Symbol.for("pi-geek-tui.slot-frame.own-rows");
 const PATCHED = Symbol.for("pi-geek-tui.slot-frame.patched");
 
-const SGR = /\x1b\[[0-9;]*m/g;
-const FULL_RESET = /\x1b\[0?m/g;
-const BG_RESET = /\x1b\[49m/g;
 // Pi marks the cursor row `→ ` (SelectList, SettingsList, model) or `› ` (session, tree, user-message lists).
 const MARKER = /^((?:\x1b\[[0-9;]*m| )*)[→›] /;
 const COUNTER = /^\((\d+)\/(\d+)\)$/;
 const HINT_WORDS = /\b(esc|escape|enter|navigate|ctrl\+|tab|↑↓|to select|to cancel)\b/i;
 const DEFAULT_HINT = "↑↓ select · ↩ choose · esc back";
-const PAD = 1; // inner horizontal padding of the panel, both sides
 const MAX_BODY_ROWS = 8;
 const MIN_BODY_ROWS = 3;
 const MAX_TITLE_CELLS = 48;
 const MAX_CRUMB_CELLS = 60;
 
-const plain = (row: string): string => row.replace(/\x1b\][^\x07]*\x07/g, "").replace(SGR, "");
-
-function surfaceStart(surface: "panel" | "panelSel"): string {
-	return geekBg(surface, "\0").split("\0")[0]!;
-}
-
-function inkStart(): string {
-	return geekFg("ink", "\0").split("\0")[0]!;
-}
-
 const isBlank = (row: string): boolean => plain(row).trim() === "";
 const isBorder = (row: string): boolean => /^[─\s]+$/.test(plain(row)) && plain(row).includes("─");
 const isSkippable = (row: string): boolean => isBlank(row) || isBorder(row);
-
-/** A child that draws its own rounded box (SuPi ask-user): its blank `│ │` rows are content, not gaps. */
-function isSelfFramedBox(rows: readonly string[]): boolean {
-	const lines = rows.map(plain);
-	let start = 0;
-	let end = lines.length;
-	while (start < end && lines[start]!.trim() === "") start++;
-	while (end > start && lines[end - 1]!.trim() === "") end--;
-	const box = lines.slice(start, end).map((line) => line.trim());
-	return box.length >= 2 && /^╭─+╮$/.test(box[0]!) && /^╰─+╯$/.test(box[box.length - 1]!) && box.slice(1, -1).every((line) => line.startsWith("│") && line.endsWith("│"));
-}
-
-/** One panel row of `panelWidth` cells: content clamped to the padded inner width, panel bg (or panelSel) surviving the row's own SGR resets. */
-function panelRow(row: string, panelWidth: number, surface: "panel" | "panelSel" = "panel"): string {
-	const pad = " ".repeat(PAD);
-	const clamped = truncateToWidth(row, Math.max(0, panelWidth - 2 * PAD), "", true);
-	const bg = surfaceStart(surface);
-	const survives = clamped.replace(FULL_RESET, (reset) => `${reset}${bg}${inkStart()}`).replace(BG_RESET, (reset) => `${reset}${bg}`);
-	return `${bg}${inkStart()}${pad}${survives}${pad}\x1b[49m\x1b[39m`;
-}
 
 type Crumbs = { child?: object; trail: string[] };
 
@@ -217,7 +184,7 @@ function frameSlotChild(
 	const prefix = " ".repeat(GEEK_PREFIX_WIDTH);
 	const innerWidth = Math.max(1, bodyWidth - 2 * PAD);
 	const raw = child.render(innerWidth);
-	if (isSelfFramedBox(raw)) return { rows: raw.map((row) => prefix + panelRow(row, bodyWidth)), notice: false };
+	if (isBoxFrame(raw)) return { rows: unframeBox(raw).map((row) => prefix + panelRow(row, bodyWidth)), notice: false };
 	let model = classify(raw);
 	if (isNotice(model)) {
 		const text = model.title === undefined ? model.body : [model.title, ...model.body];

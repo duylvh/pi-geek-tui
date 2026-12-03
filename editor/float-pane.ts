@@ -1,5 +1,7 @@
 import type { Component, OverlayHandle, OverlayOptions, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 import { getOriginalTuiMethod, rememberTuiMethodWrapper } from "../performance/tui-proxy-original.js";
+import { GEEK_PREFIX_WIDTH } from "../presentation/geek-rows.js";
+import { PAD, panelRow, unframeBox } from "./panel-rows.js";
 
 /** What the owner hands the pane in a frame it rendered: the pane's rows, the render width and the row count of the editor zone under it. */
 export type PaneFrame = { rows: string[]; width: number; bodyRows: number };
@@ -127,4 +129,61 @@ export class FloatPane implements Component {
 		this.handle = undefined;
 		this.frame = undefined;
 	}
+}
+
+const OVERLAY_PATCHED = Symbol.for("pi-geek-tui.float-pane.overlay-patched");
+const RESTYLED = Symbol.for("pi-geek-tui.float-pane.restyled");
+
+/** Centered, focus-taking, no explicit position: an extension's modal dialog, not a floating window or viewer. */
+function isModal(options: OverlayOptions | undefined): boolean {
+	return !options?.nonCapturing && (options?.anchor === undefined || options.anchor === "center") && options?.row === undefined && options?.col === undefined;
+}
+
+/**
+ * Draws an overlay component as the geek panel: its own render at the padded inner width, a self-drawn box turned
+ * into panel rows, 3 blank prefix cells on the left. Instance overrides, not a Proxy: classes may use #private fields.
+ */
+function restyleAsPanel(component: any): void {
+	if (component[RESTYLED] || typeof component.render !== "function") return;
+	component[RESTYLED] = true;
+	const render = component.render.bind(component);
+	const handleMouse = typeof component.handleMouse === "function" ? component.handleMouse.bind(component) : undefined;
+	const inset = GEEK_PREFIX_WIDTH + PAD;
+	component.render = (width: number): string[] => {
+		if (width <= GEEK_PREFIX_WIDTH + 2 * PAD) return render(width);
+		const prefix = " ".repeat(GEEK_PREFIX_WIDTH);
+		return unframeBox(render(width - GEEK_PREFIX_WIDTH - 2 * PAD)).map((row) => prefix + panelRow(row, width - GEEK_PREFIX_WIDTH));
+	};
+	if (handleMouse) {
+		component.handleMouse = (event: TuiMouseEvent): TuiMouseEventResult | undefined => {
+			const width = event.width - inset - PAD;
+			const x = event.x - inset;
+			return x < 0 || x >= width ? undefined : handleMouse({ ...event, x, width });
+		};
+	}
+}
+
+/**
+ * Extension overlays that Pi would draw as a centered bordered box (`ctx.ui.custom(…, { overlay: true })`) float
+ * as the same panel as the slash menu in fullscreen. Overlays anchored elsewhere or at an explicit position stay as the
+ * extension made them. Must be installed before an extension opens one.
+ */
+export function installExtensionOverlayPane(InteractiveModeClass: any): void {
+	const proto = InteractiveModeClass?.prototype;
+	if (!proto || proto[OVERLAY_PATCHED] || typeof proto.showExtensionCustom !== "function") return;
+	proto[OVERLAY_PATCHED] = true;
+	const base = proto.showExtensionCustom;
+	proto.showExtensionCustom = function patchedShowExtensionCustom(this: any, factory: any, options: any): unknown {
+		if (!options?.overlay) return base.call(this, factory, options);
+		let component: any;
+		const captured = (...args: unknown[]) => Promise.resolve(factory(...args)).then((made) => (component = made));
+		const overlayOptions = (): OverlayOptions | undefined => {
+			const given = options.overlayOptions;
+			const resolved: OverlayOptions | undefined = given ? (typeof given === "function" ? given() : given) : component?.width ? { width: component.width } : undefined;
+			if (this.ui?.mode !== "fullscreen" || !component || !isModal(resolved)) return resolved;
+			restyleAsPanel(component);
+			return anchoredOptions(this.ui, this.editorContainer, { ...resolved, maxHeight: resolved?.maxHeight ?? "100%" });
+		};
+		return base.call(this, captured, { ...options, overlayOptions });
+	};
 }
