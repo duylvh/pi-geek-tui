@@ -139,8 +139,10 @@ stock border strokes replaced by blank panel rows, `→` selection marker shown 
 Header = breadcrumb from the component's own title (` settings › Theme`, a submenu pushes a level, long trails
 left-truncate with `…`) + faint `i/N`; Pi's hint row is kept, else a default one. While a selector is open the
 input row hides in regular mode (the float pane keeps the head row, input and footer in fullscreen); the head row and
-footer stay under the panel. The panel body is windowed to ~40% of the terminal
-height (3..8 body rows) so the footer always stays on screen. A body without a known selection marker (an extension's own
+footer stay under the panel. A list shows as many items as the slash menu does (Pi's autocomplete max visible,
+default 5, never fewer than 3; Pi's own list window is capped to it, a fixed-window list is windowed by us), so
+every selector has the slash menu's height plus its intro, search, detail and hint rows. A tiny terminal shrinks the
+window further so the footer always stays on screen. A body without a known selection marker (an extension's own
 dialog, e.g. ask_user_question's `>` cursor) cannot be windowed around the cursor, so it is not cut to that cap: it
 grows to whatever the terminal holds above the head row and footer.
 A child that draws its own rounded `╭ title ╮ … ╰─╯` box (a form such as SuPi ask-user, the MCP panel) is unframed
@@ -149,7 +151,10 @@ border becomes the header row (the title, dim), `│` glyphs become spaces, `├
 border goes; every other row is kept in order behind the same prefix and one cell of panel padding.
 Extension overlays (`ctx.ui.custom(…, { overlay: true })`) that Pi would center as a bordered box (capturing, no
 anchor or `center`, no row/col) are drawn the same way in fullscreen: the float pane replaces the box, and the
-panel's keys and mouse go to the extension unchanged. Overlays anchored elsewhere or placed at an explicit row/col
+panel's keys and mouse go to the extension unchanged. A component that sizes itself from `tui.terminal.rows` is told
+the terminal has half its rows (at least 12, never more than the rows above the editor zone) once it is drawn as the
+panel; everything else keeps the real size, and a component that does not size itself keeps its natural height.
+Overlays anchored elsewhere or placed at an explicit row/col
 (floating windows, full-screen viewers) stay as the extension made them.
 
 ### 9. Footer (rule + one statusline row, directly under the input — no blank row between)
