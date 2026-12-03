@@ -25,10 +25,16 @@ const MARKER = /^((?:\x1b\[[0-9;]*m| )*)[→›] /;
 const COUNTER = /^\((\d+)\/(\d+)\)$/;
 const HINT_WORDS = /\b(esc|escape|enter|navigate|ctrl\+|tab|↑↓|to select|to cancel)\b/i;
 const DEFAULT_HINT = "↑↓ select · ↩ choose · esc back";
-const MAX_BODY_ROWS = 8;
-const MIN_BODY_ROWS = 3;
+const DEFAULT_LIST_ROWS = 5;
+const MIN_LIST_ROWS = 3;
 const MAX_TITLE_CELLS = 48;
 const MAX_CRUMB_CELLS = 60;
+
+/** Body rows of a selector panel: as many as the slash menu shows (Pi's autocomplete max visible), never fewer than 3. */
+function listWindowRows(autocompleteMaxVisible?: number): number {
+	const rows = Number.isFinite(autocompleteMaxVisible) ? Math.floor(autocompleteMaxVisible!) : DEFAULT_LIST_ROWS;
+	return Math.max(MIN_LIST_ROWS, rows);
+}
 
 const isBlank = (row: string): boolean => plain(row).trim() === "";
 const isBorder = (row: string): boolean => /^[─\s]+$/.test(plain(row)) && plain(row).includes("─");
@@ -73,6 +79,8 @@ function headerLeft(trail: string[], room: number): string {
 
 type Classified = {
 	title?: string;
+	/** Intro rows between the title and the search input (the model picker's "Only showing models…"). */
+	lead: string[];
 	input?: string;
 	body: string[];
 	selected: number;
@@ -83,7 +91,7 @@ type Classified = {
 
 /** Split Pi's rows into the panel's parts. */
 function classify(rows: readonly string[]): Classified {
-	const out: Classified = { body: [], selected: -1 };
+	const out: Classified = { lead: [], body: [], selected: -1 };
 	const keep = rows.map((_, i) => i).filter((i) => !isSkippable(rows[i]!));
 
 	// A short first text row followed by a gap is a title; anything longer is an info sentence (kept as body).
@@ -116,7 +124,9 @@ function classify(rows: readonly string[]): Classified {
 			afterCounter = true;
 		} else if (afterCounter) {
 			out.detail ??= text; // description of the selected item: keep one row
-		} else if (text.startsWith(">") && out.input === undefined && out.body.length === 0) {
+		} else if (text.startsWith(">") && out.input === undefined && out.selected < 0) {
+			out.lead = out.body; // rows above the input are not list rows: they must not eat the window
+			out.body = [];
 			out.input = row;
 		} else {
 			if (MARKER.test(row)) out.selected = out.body.length;
@@ -148,16 +158,14 @@ function findPiList(node: any, depth = 0): PiList | undefined {
 }
 
 /**
- * Shrink Pi's own list window by `overflow` rows so the whole body fits our cap: Pi keeps the cursor centered in its
- * window, so nothing is windowed twice. Returns false when the child exposes no adjustable list.
+ * Limit Pi's own list window to `items` rows: Pi keeps the cursor centered in its window, so nothing is windowed
+ * twice. Returns false when the child exposes no adjustable list.
  */
-function shrinkPiList(child: object, overflow: number): boolean {
+function capPiList(child: object, items: number): boolean {
 	const list = findPiList(child);
 	if (!list) return false;
 	const key = typeof list.maxVisible === "number" ? "maxVisible" : "maxVisibleLines";
-	const current = list[key]!;
-	if (current <= 1) return false;
-	list[key] = Math.max(1, current - overflow);
+	list[key] = Math.min(list[key]!, items);
 	return true;
 }
 
@@ -177,6 +185,7 @@ function frameSlotChild(
 	terminalRows = 40,
 	crumbs: Crumbs = { trail: [] },
 	chromeRows = 0,
+	listRows = listWindowRows(),
 ): { rows: string[]; notice: boolean } {
 	const total = Math.max(0, Math.floor(width));
 	if (total <= GEEK_PREFIX_WIDTH) return { rows: child.render(total).map((row) => truncateToWidth(row, total, "", true)), notice: false };
@@ -197,13 +206,17 @@ function frameSlotChild(
 	const gap = Math.max(1, innerWidth - visibleWidth(left) - visibleWidth(counter));
 	const rows: string[] = [panelRow(`${left}${" ".repeat(gap)}${geekFg("faint", counter.trimEnd())}`, bodyWidth)];
 
+	for (const row of model.lead) rows.push(panelRow(row, bodyWidth));
 	if (model.input !== undefined) rows.push(panelRow(model.input, bodyWidth));
-	const budget = Math.max(MIN_BODY_ROWS, Math.min(MAX_BODY_ROWS, Math.floor(terminalRows * 0.4) - rows.length - 2));
-	// Fit Pi's own window first; our window below is then only the fallback for lists with a fixed window.
-	if (model.body.length > budget && shrinkPiList(child, model.body.length - budget)) model = classify(child.render(innerWidth));
+	// What the screen still holds above our head row and footer (a tiny terminal shrinks even a list's window).
+	const room = Math.max(MIN_LIST_ROWS, terminalRows - chromeRows - rows.length - (model.detail ? 1 : 0) - 1);
+	const items = Math.min(listRows, room);
+	// Pi's own window first (like the slash menu's); our window below is the fallback for lists with a fixed window.
+	const capped = capPiList(child, items);
+	if (capped) model = classify(child.render(innerWidth));
 	// No selection marker we know (an extension's own dialog, e.g. pi-askuserquestion's `>`): a window could not follow
 	// the cursor and would hide the last rows for good, so show the whole body as far as the screen holds it.
-	const fit = model.selected >= 0 ? budget : Math.max(budget, terminalRows - chromeRows - rows.length - (model.detail ? 1 : 0) - 1);
+	const fit = capped ? model.body.length : model.selected >= 0 ? items : room;
 	const windowed = windowRows(model.body, model.selected, fit);
 	windowed.rows.forEach((row, i) => rows.push(panelRow(row, bodyWidth, windowed.start + i === model.selected ? "panelSel" : "panel")));
 	if (model.detail) rows.push(panelRow(`  ${geekFg("faint", model.detail)}`, bodyWidth));
@@ -250,10 +263,11 @@ function patchContainer(container: RenderableContainer | undefined, mode: any): 
 		const own = mode?.editor?.[OWN_EDITOR_ROWS] ? mode.editor : undefined;
 		const chrome = typeof own?.renderChrome === "function" ? own.renderChrome(width) : [];
 		const zone = own && mode.ui?.mode === "fullscreen" ? (own.render(width) as string[]) : undefined;
+		const listRows = listWindowRows(mode?.defaultEditor?.getAutocompleteMaxVisible?.());
 		let onlyNotices = true;
 		const lines = children.flatMap((child) => {
 			if (child?.[OWN_EDITOR_ROWS]) return child.render(width);
-			const framed = frameSlotChild(child, width, rows, crumbs, (zone ?? chrome).length);
+			const framed = frameSlotChild(child, width, rows, crumbs, (zone ?? chrome).length, listRows);
 			onlyNotices &&= framed.notice;
 			return framed.rows;
 		});

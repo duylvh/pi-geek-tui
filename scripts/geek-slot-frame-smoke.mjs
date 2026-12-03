@@ -69,8 +69,9 @@ for (const width of [112, 62, 30]) {
 		if (name === "extInput") {
 			// No list marker: the wrapped prompt is never cut down to the cap, so the input field under it stays visible.
 			expect(`${name}@${width}: input field shown, everything fits the terminal`, rows.some((row) => strip(row).slice(P).trim() === ">") && all.length <= 24, JSON.stringify(all.map(strip)));
-		} else {
-			expect(`${name}@${width}: panel within the cap (24 rows → ≤ 40%)`, rows.length <= 1 + 8 + 1 + 1 + 1, String(rows.length));
+		} else if (width >= 62) {
+			// (a 30-cell panel wraps Pi's own static intro text over more rows; the window itself is owned by the list loop below)
+			expect(`${name}@${width}: panel within the slash menu's height (header + 5 items + hint, one detail row)`, rows.length <= 1 + 5 + 1 + 1, String(rows.length));
 		}
 	}
 }
@@ -83,11 +84,15 @@ for (const step of [0, 1, 7, 15, 29, 12, 0]) {
 	while ((list.selectedIndex ?? 0) > step) list.handleInput("\x1b[A");
 	const rows = render(80).map(strip);
 	expect(`selected option ${step + 1} stays visible and marked`, rows.some((row) => row.slice(P).trimStart().startsWith(`› option ${step + 1}`)), JSON.stringify(rows));
-	expect(`window cap holds at option ${step + 1}`, rows.length - 5 <= 1 + 8 + 1 + 1 + 1, String(rows.length));
+	expect(`window cap holds at option ${step + 1}`, rows.length - 3 === 1 + 5 + 1, String(rows.length));
 }
-const tall = render(80, 60).length;
-const short = render(80, 14).length;
-expect("cap shrinks with the terminal height", short < tall, `${short} vs ${tall}`);
+expect("window height ignores the terminal height", render(80, 60).length === render(80, 24).length);
+mode.defaultEditor.getAutocompleteMaxVisible = () => 8;
+expect("window height follows Pi's autocomplete max visible", render(80).length === render(80, 24).length && render(80).length - 3 === 1 + 8 + 1, String(render(80).length));
+mode.defaultEditor.getAutocompleteMaxVisible = () => 1;
+expect("window height never drops under 3 rows", render(80).length - 3 === 1 + 3 + 1, String(render(80).length));
+delete mode.defaultEditor.getAutocompleteMaxVisible;
+expect("a tiny terminal still keeps the panel and chrome on screen", render(80, 10).length <= 10, String(render(80, 10).length));
 expect("selected row sits on the panelSel surface", render(80).some((row) => row.includes("48;2;32;31;27m") && strip(row).includes("› option")));
 
 // --- /resume: Pi's SessionSelector windows its own list and marks the cursor `› `; the item Enter would open is always
@@ -176,6 +181,28 @@ for (const width of [40, 100]) {
 	expect(`form@${width}: head + footer stay directly under the last form row`, strip(rows.at(-1)).includes("Esc cancel") && strip(all.at(-3)).startsWith("      • bean@proj") && strip(all.at(-1)).includes("statusline"), JSON.stringify(all.slice(-4).map(strip)));
 	expect(`form@${width}: repeated render is stable`, JSON.stringify(render(width, 40)) === JSON.stringify(all));
 }
+
+// --- a picker with an intro sentence above its search input and a fixed window (Pi's model picker): the intro is not a
+// list row, so the window still shows the slash menu's item count, and the intro stays above the input
+class FixedPicker extends Container {}
+const picker = new FixedPicker();
+picker.render = () => [
+	"─".repeat(40),
+	" Model",
+	"",
+	" Only showing models from configured providers.",
+	" > ",
+	"",
+	...Array.from({ length: 20 }, (_, i) => `${i === 0 ? "→" : " "} model-${i + 1}`),
+	" (1/20)",
+	"  Model Name: One",
+	"",
+	" Enter select · Escape cancel",
+	"─".repeat(40),
+];
+swapIn(picker);
+const pickerRows = render(80, 40).map(strip).slice(0, -3);
+expect("fixed picker: intro above the input, then exactly 5 items from the first", pickerRows.findIndex((row) => row.includes("Only showing")) < pickerRows.findIndex((row) => row.trim() === ">") && pickerRows.filter((row) => /model-\d+/.test(row)).length === 5 && pickerRows.some((row) => row.includes("› model-1")), JSON.stringify(pickerRows));
 
 // --- an extension's own dialog (rows as pi-askuserquestion draws them: `>` cursor, descriptions, a last free-text option):
 // no Pi list to shrink and no marker we know, so nothing may be cut while it fits on screen, and it never pushes the footer off.
