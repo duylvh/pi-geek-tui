@@ -163,6 +163,26 @@ function restyleAsPanel(component: any): void {
 	}
 }
 
+/** Rows an extension panel may take: half the terminal (at least 12), never more than the rows above the editor zone. */
+export function overlayRowBudget(terminalRows: number, rowsAbove: number): number {
+	return Math.max(1, Math.min(Math.max(12, Math.floor(terminalRows / 2)), rowsAbove));
+}
+
+function boundProperty(target: any, property: string | symbol): unknown {
+	const value = Reflect.get(target, property, target);
+	return typeof value === "function" ? value.bind(target) : value;
+}
+
+/**
+ * `tui` for a factory whose component sizes itself from `tui.terminal.rows`: the same object, except `rows` reads
+ * `budget()` while that returns a number. Methods are bound to the real TUI (it has no #private fields).
+ */
+function withRowBudget(tui: any, budget: () => number | undefined): any {
+	if (!tui?.terminal) return tui;
+	const terminal = new Proxy(tui.terminal, { get: (target, property) => (property === "rows" ? (budget() ?? target.rows) : boundProperty(target, property)) });
+	return new Proxy(tui, { get: (target, property) => (property === "terminal" ? terminal : boundProperty(target, property)) });
+}
+
 /**
  * Extension overlays that Pi would draw as a centered bordered box (`ctx.ui.custom(…, { overlay: true })`) float
  * as the same panel as the slash menu in fullscreen. Overlays anchored elsewhere or at an explicit position stay as the
@@ -176,13 +196,23 @@ export function installExtensionOverlayPane(InteractiveModeClass: any): void {
 	proto.showExtensionCustom = function patchedShowExtensionCustom(this: any, factory: any, options: any): unknown {
 		if (!options?.overlay) return base.call(this, factory, options);
 		let component: any;
-		const captured = (...args: unknown[]) => Promise.resolve(factory(...args)).then((made) => (component = made));
+		let anchored: OverlayOptions | undefined;
+		const rowBudget = (): number | undefined => {
+			const rows = Number(this.ui?.terminal?.rows);
+			if (!anchored || !(rows > 0)) return undefined;
+			const below = anchored.anchor === "bottom-left" ? ((anchored.margin as { bottom?: number } | undefined)?.bottom ?? 0) : 0;
+			return overlayRowBudget(rows, rows - below);
+		};
+		const captured = (tui: unknown, ...args: unknown[]) => Promise.resolve(factory(withRowBudget(tui, rowBudget), ...args)).then((made) => (component = made));
 		const overlayOptions = (): OverlayOptions | undefined => {
 			const given = options.overlayOptions;
 			const resolved: OverlayOptions | undefined = given ? (typeof given === "function" ? given() : given) : component?.width ? { width: component.width } : undefined;
-			if (this.ui?.mode !== "fullscreen" || !component || !isModal(resolved)) return resolved;
+			if (this.ui?.mode !== "fullscreen" || !component || !isModal(resolved)) {
+				anchored = undefined;
+				return resolved;
+			}
 			restyleAsPanel(component);
-			return anchoredOptions(this.ui, this.editorContainer, { ...resolved, maxHeight: resolved?.maxHeight ?? "100%" });
+			return (anchored = anchoredOptions(this.ui, this.editorContainer, { ...resolved, maxHeight: resolved?.maxHeight ?? "100%" }));
 		};
 		return base.call(this, captured, { ...options, overlayOptions });
 	};

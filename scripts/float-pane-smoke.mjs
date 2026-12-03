@@ -3,7 +3,9 @@
  * Extension overlays as the geek panel (editor/float-pane.ts installExtensionOverlayPane + editor/panel-rows.ts):
  * a centered modal dialog is anchored above the editor slot and drawn as panel rows (self-drawn box unframed, 3 blank
  * prefix cells, panel background); overlays anchored elsewhere, positioned explicitly, non-capturing, or opened
- * outside fullscreen stay exactly as the extension made them. FloatPane's own placement is owned by the editor smokes.
+ * outside fullscreen stay exactly as the extension made them. A restyled panel's self-sizing component sees a
+ * terminal of half the screen (min 12, never past the rows above the editor); every other overlay sees the real
+ * rows. FloatPane's own placement is owned by the editor smokes.
  */
 import { rmSync } from "node:fs";
 import { visibleWidth } from "@earendil-works/pi-tui";
@@ -100,6 +102,42 @@ const open = async (options, ui = { mode: "fullscreen", currentLayout: layoutOf(
 	expect("mouse: a click in the inner area reaches the dialog shifted left", component.handleMouse(event(P + 1 + 7, 1))?.focus === true && component.mouse[0].x === 7 && component.mouse[0].width === 96 - P - 2 && component.mouse[0].y === 1, JSON.stringify(component.mouse));
 	expect("mouse: the prefix and padding cells hit nothing", component.handleMouse(event(0, 1)) === undefined && component.handleMouse(event(P, 1)) === undefined && component.mouse.length === 1);
 	expect("mouse: the right padding hits nothing", component.handleMouse(event(95, 1)) === undefined && component.mouse.length === 1);
+}
+
+// --- height budget: a component that sizes itself from tui.terminal.rows reads the panel budget once restyled
+{
+	class SelfSizing {
+		seen = [];
+		constructor(tui) { this.tui = tui; }
+		render(width) {
+			this.seen.push(this.tui.terminal.rows);
+			this.tui.requestRender();
+			return [`╭── Sized ${"─".repeat(width - 11)}╮`, `│${" row".padEnd(width - 2)}│`, `╰${"─".repeat(width - 2)}╯`];
+		}
+		invalidate() {}
+	}
+	const sized = async (options, rows, mode = "fullscreen") => {
+		const renders = [];
+		const ui = { mode, terminal: { rows, columns: 100, write() {} }, currentLayout: layoutOf(), requestRender() { renders.push(this); } };
+		const opened = new FakeMode(ui, editorContainer);
+		let component;
+		await opened.showExtensionCustom((tui) => (component = new SelfSizing(tui)), { overlay: true, overlayOptions: options });
+		opened.opened.options.margin; // Pi re-reads the options on every composite
+		component.render(96);
+		return { seen: component.seen.at(-1), renders, ui, component };
+	};
+	// the layout's editor slot is 4 rows with 1 below: 5 rows are never available to the panel
+	for (const [rows, want] of [[40, 20], [30, 15], [20, 12], [14, 9]]) {
+		const got = await sized({ width: 72 }, rows);
+		expect(`row budget @${rows} rows: half the screen, min 12, capped by the rows above the editor`, got.seen === want, `${got.seen} vs ${want}`);
+	}
+	const real = [
+		["non-modal overlay", { anchor: "top-left", width: 72 }, "fullscreen"],
+		["regular mode", { width: 72 }, "regular"],
+	];
+	for (const [name, options, mode] of real) expect(`row budget: ${name} sees the real rows`, (await sized(options, 30, mode)).seen === 30);
+	const through = await sized({ width: 72 }, 30);
+	expect("row budget: tui methods still run on the real TUI", through.renders.length === 1 && through.renders[0] === through.ui);
 }
 
 // --- everything else stays exactly as the extension made it
