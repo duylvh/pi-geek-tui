@@ -2,6 +2,11 @@
 
 Forked from pi-droid-styling 2.18.0; earlier history: https://github.com/sting8k/pi-droid-styling/blob/main/CHANGELOG.md
 
+## Unreleased
+
+### Changed
+- In fullscreen, every panel is the same floating pane over the bottom of the transcript, right above the input head row: the slash menu, selectors in the input area (`/settings`, `/model`, `/resume`, `/tree`, extension dialogs) and extension overlays such as `/mcp`. Opening one no longer pushes the transcript up (selectors used to grow the input area), and the head row, input and footer keep their rows. Extension overlays that Pi would draw as a centered bordered box now use the panel look, with the box's title as the header row; their keys and mouse work as before. Overlays anchored elsewhere (floating windows, full-screen viewers) and regular mode are unchanged.
+
 ## 0.4.1 - 2026-11-30
 
 ### Added

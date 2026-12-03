@@ -123,6 +123,10 @@ After `(branch)` the head row shows the working-tree diff: `+12` mono, `-3` del 
 untracked); zero parts are omitted, clean tree / not a repo → nothing. Width priority: live state (right) and
 diff stat stay whole, the cwd path gives way first (keeps its tail, `…` prefix; dropped below 6 cells).
 Input row: blank rail, `› ` then editor text; cursor = ink block.
+Every panel below (slash menu, editor-slot selectors, extension dialogs) is one float pane in fullscreen: it covers the
+transcript rows directly above the head row, in the editor slot's column and width, and never moves the transcript,
+the head row, the input or the footer (editor/float-pane.ts anchors a Pi overlay to the slot from the previous
+frame's layout). Regular mode keeps the in-flow rows and Pi's centered extension boxes.
 Slash menu (typing `/`): a panel ABOVE the head row (transcript → panel → head → input), body on the `panel`
 surface from the body column, every row inset 1 cell: header ` commands` dim + faint `i/N` on the right, up to
 Pi's `maxVisible` command rows (window follows the selection; selected row on `panelSel` with an accent `› `,
@@ -134,14 +138,19 @@ login dialogs) uses the same grammar as the slash menu: 3 blank prefix cells, a 
 stock border strokes replaced by blank panel rows, `→` selection marker shown as `›`, never wider than the row.
 Header = breadcrumb from the component's own title (` settings › Theme`, a submenu pushes a level, long trails
 left-truncate with `…`) + faint `i/N`; Pi's hint row is kept, else a default one. While a selector is open the
-input row hides; the head row and footer stay under the panel. The panel body is windowed to ~40% of the terminal
+input row hides in regular mode (the float pane keeps the head row, input and footer in fullscreen); the head row and
+footer stay under the panel. The panel body is windowed to ~40% of the terminal
 height (3..8 body rows) so the footer always stays on screen. A body without a known selection marker (an extension's own
 dialog, e.g. ask_user_question's `>` cursor) cannot be windowed around the cursor, so it is not cut to that cap: it
 grows to whatever the terminal holds above the head row and footer.
-A child that draws its own rounded `╭─╮ … ╰─╯` box with `│` on every interior row (a form such as SuPi ask-user) is the
-exception: its blank bordered rows are content, so none of it is classified, windowed or folded into a hint. All its
-rows are kept in order behind the same prefix and one cell of panel padding, with the head row and footer directly
-under the bottom border.
+A child that draws its own rounded `╭ title ╮ … ╰─╯` box (a form such as SuPi ask-user, the MCP panel) is unframed
+rather than classified: its blank bordered rows are content, so none of it is windowed or folded into a hint. The top
+border becomes the header row (the title, dim), `│` glyphs become spaces, `├─┤` rules become blank rows and the bottom
+border goes; every other row is kept in order behind the same prefix and one cell of panel padding.
+Extension overlays (`ctx.ui.custom(…, { overlay: true })`) that Pi would center as a bordered box (capturing, no
+anchor or `center`, no row/col) are drawn the same way in fullscreen: the float pane replaces the box, and the
+panel's keys and mouse go to the extension unchanged. Overlays anchored elsewhere or placed at an explicit row/col
+(floating windows, full-screen viewers) stay as the extension made them.
 
 ### 9. Footer (rule + one statusline row, directly under the input — no blank row between)
 ```

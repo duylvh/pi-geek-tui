@@ -22,7 +22,9 @@ core/
 
 editor/
   GeekEditor (input head row, prompt rows, statusline footer, slash-menu panel, mouse translation),
-  slot-frame.ts (panel look for every other component Pi puts in the editor slot), live-state/shimmer
+  slot-frame.ts (panel look for every other component Pi puts in the editor slot), float-pane.ts (fullscreen float
+  pane over the transcript for the slash menu, slot selectors and extension modal overlays; panel-rows.ts holds the
+  panel row and box-unframing primitives), live-state/shimmer
   - image-attachments.ts owns the pasted-image store (<session dir>/images/<N>.<ext>; ids seeded from
     disk and never reused, files older than 7 days swept at startup, newest 16 re-sendable). GeekEditor
     turns the host's clipboard insertTextAtCursor(path) and pasted image file paths into literal
