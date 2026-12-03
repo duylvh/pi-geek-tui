@@ -1,7 +1,7 @@
 // Slash-command popup (mockup A3): a pure renderer. The caller decides where the rows go
 // (intended order: between the transcript and the input head row, above the `• user@project` line).
 
-import { truncateToWidth as safeTruncateToWidth, visibleWidth as safeVisibleWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth as safeTruncateToWidth, visibleWidth as safeVisibleWidth, type TuiMouseEvent, type TuiMouseEventResult } from "@earendil-works/pi-tui";
 import { GEEK_PREFIX_WIDTH } from "../presentation/geek-rows.js";
 import { geekBg, geekFg } from "../theme/geek-palette.js";
 
@@ -82,4 +82,17 @@ export function renderSlashMenu(model: SlashMenuModel, width: number, hints: Rec
 
 	rows.push(row("panel", geekFg("faint", HINT_TEXT)));
 	return rows;
+}
+
+type MenuList = { handleMouse?: (event: TuiMouseEvent) => TuiMouseEventResult | undefined };
+
+/**
+ * Slash-panel mouse → the autocomplete list (Pi's own select/click/wheel semantics): an item row (row 0 is the
+ * header) goes to the list as its local row; a wheel anywhere on the panel moves the selection.
+ */
+export function routeSlashMenuMouse(list: MenuList | undefined, event: TuiMouseEvent, itemRows: number): TuiMouseEventResult | undefined {
+	const index = event.y - 1;
+	const onItem = index >= 0 && index < itemRows;
+	if (!list?.handleMouse || (!onItem && event.type !== "wheel")) return undefined;
+	return list.handleMouse({ ...event, y: onItem ? index : 0, height: itemRows });
 }

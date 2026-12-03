@@ -12,8 +12,8 @@ import { stripAnsi } from "../theme/ansi.js";
 import { geekBg, geekFg } from "../theme/geek-palette.js";
 import { ImageAttachmentList, pastedImageFilePath, setImageStoreDir, type ImageAttachment } from "./image-attachments.js";
 import { getLiveState } from "./live-state.js";
-import { renderSlashMenu } from "./slash-menu.js";
-import { routeSlashMenuMouse, SlashOverlay } from "./slash-overlay.js";
+import { FloatPane } from "./float-pane.js";
+import { renderSlashMenu, routeSlashMenuMouse } from "./slash-menu.js";
 import { renderStatusline } from "./statusline.js";
 import { OWN_EDITOR_ROWS } from "./slot-frame.js";
 import { TICK_MS, shimmerWord } from "./shimmer.js";
@@ -95,7 +95,8 @@ export class GeekEditor extends CustomEditor {
 	/** Last render, top to bottom: in-flow slash menu rows (its item rows), head, input, file autocomplete, footer; `slash` while the menu is open anywhere. */
 	private mouseRows = { menu: 0, items: 0, input: 0, autocomplete: 0, slash: false };
 	/** Fullscreen only: the slash menu floats over the transcript instead of taking editor rows. */
-	private slashOverlay: SlashOverlay | undefined;
+	private slashPane: FloatPane | undefined;
+	private slashPaneItems = 0;
 	/** The autocomplete list last drawn as the slash menu; while Pi still holds it after the text left slash context, its rows stay hidden. */
 	private menuList: unknown;
 	private readonly renderHost: any;
@@ -354,21 +355,29 @@ export class GeekEditor extends CustomEditor {
 		if (slash) this.menuList = list;
 		else if (list !== this.menuList) this.menuList = undefined;
 		const hints = slash ? this.slashHints() : {};
-		const overlay = this.floatingMenu();
-		const menu = slash && !overlay ? renderSlashMenu(slash, width, hints) : [];
+		const pane = this.floatingMenu();
+		const menuRows = slash ? renderSlashMenu(slash, width, hints) : [];
+		const menu = pane ? [] : menuRows;
 		const autocomplete = slash || this.menuList ? [] : parentAutocomplete.map((line) => geekRow("blank", line, width));
 
 		const input = this.renderInputLines(this.getText(), width);
 		const body = [this.headRow(width), ...input, ...autocomplete, ...this.footerRows(width)];
-		overlay?.show(slash ? { model: slash, hints, width, bodyRows: body.length } : undefined);
+		if (pane) {
+			this.slashPaneItems = slash && slash.items.length > 0 ? menuRows.length - 2 : 0;
+			pane.show(slash ? { rows: menuRows, width, bodyRows: body.length } : undefined);
+		}
 		this.mouseRows = { menu: menu.length, items: slash && slash.items.length > 0 ? menu.length - 2 : 0, input: input.length, autocomplete: autocomplete.length, slash: !!slash };
 		this.syncTicker();
 		return [...menu, ...body];
 	}
 
-	private floatingMenu(): SlashOverlay | undefined {
+	private floatingMenu(): FloatPane | undefined {
 		if (this.renderHost?.mode !== "fullscreen") return undefined;
-		return (this.slashOverlay ??= new SlashOverlay(this.renderHost, this, () => (this as any).autocompleteList));
+		return (this.slashPane ??= new FloatPane(this.renderHost, this, (event) => {
+			const result = routeSlashMenuMouse((this as any).autocompleteList, event, this.slashPaneItems);
+			// A focus result would move the keyboard from the editor to the pane.
+			return result && { ...result, focus: false };
+		}));
 	}
 
 	/**
