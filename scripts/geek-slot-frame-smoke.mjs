@@ -228,6 +228,50 @@ expect("mouse: a click on a dialog panel never reaches the hidden editor", edito
 swapIn(new OwnEditor());
 render(80);
 
+// --- fullscreen (Pi's real alt-screen renderer): the panel floats over the transcript rows right above the editor zone,
+// the zone keeps its own rows (head, input, footer), and nothing else on the screen moves
+{
+	const { TuiAltScreen, VStack, ScrollView } = await import("@earendil-works/pi-tui");
+	const terminal = { columns: 100, rows: 30, write() {}, hideCursor() {}, showCursor() {}, start() {}, stop() {} };
+	const tui = new TuiAltScreen(terminal, false);
+	tui.altScreenActive = true;
+	const fsMode = { ...mode, editorContainer: new Container(), editor: new OwnEditor(), ui: tui };
+	core.InteractiveMode.prototype.setCustomEditorComponent.call(fsMode, () => fsMode.editor);
+	const slot = fsMode.editorContainer;
+	const swap = (component) => { slot.clear(); slot.addChild(component); };
+	swap(fsMode.editor);
+	const transcript = { render: () => Array.from({ length: 60 }, (_, i) => `message ${i}`), invalidate() {} };
+	tui.setLayoutRoot(new VStack([
+		{ component: new ScrollView(transcript, { follow: "end", primary: true }), basis: 0, grow: 1, shrink: 1, minSize: 1 },
+		{ component: slot, shrink: 1, minSize: 3 },
+		{ component: { render: () => ["row below the editor"], invalidate() {} }, shrink: 1, minSize: 0 },
+	]));
+	const screen = (frame = () => tui.renderNow()) => {
+		frame();
+		return tui.getScreenLines().map((line) => strip(line));
+	};
+	const closed = screen();
+	const head = closed.findIndex((row) => row.startsWith("      • bean@proj"));
+	swap(selectors.thinking());
+	screen();
+	const open = screen();
+	const panelRows = open.filter((row, i) => row !== closed[i]);
+	const top = open.findIndex((row, i) => row !== closed[i]);
+	expect("fullscreen selector: head, input, footer and the row below keep their rows", JSON.stringify(open.slice(head)) === JSON.stringify(closed.slice(head)), JSON.stringify(open.slice(head)));
+	expect("fullscreen selector: the panel sits right above the head row", top >= 0 && top + panelRows.length === head, JSON.stringify({ top, head, panelRows: panelRows.length }));
+	expect("fullscreen selector: the panel starts at col 0 behind the blank prefix with the selector's header", open[top].slice(0, P).trim() === "" && open[top].includes("Thinking Level"), JSON.stringify(open[top]));
+	expect("fullscreen selector: a view-only frame keeps the panel", JSON.stringify(screen(() => { tui.renderNow(); tui.doRender(); })) === JSON.stringify(open));
+	expect("fullscreen selector: a click on the panel never reaches the editor", (() => { const before = editorClicks; tui.handleTerminalInput(`\x1b[<0;20;${top + 2}M`); tui.handleTerminalInput(`\x1b[<0;20;${top + 2}m`); return editorClicks === before; })());
+	swap(fsMode.editor);
+	expect("fullscreen selector: closing it restores the exact closed screen and removes the overlay", JSON.stringify(screen()) === JSON.stringify(closed) && !tui.hasOverlayEntries, JSON.stringify(screen().slice(top, head)));
+	const reload = new Container();
+	reload.addChild(new Text("Reloading keybindings...", 1, 0));
+	fsMode.editor = fsMode.defaultEditor;
+	swap(reload);
+	const notice = screen();
+	expect("fullscreen notice: stays in the zone and floats no panel", notice.some((row) => row.includes("Reloading keybindings")) && !tui.hasOverlayEntries, JSON.stringify(notice.slice(-6)));
+}
+
 swapIn(selectors.theme());
 console.log(render(70).map(strip).join("\n"));
 swapIn(selectors.manyOptions());

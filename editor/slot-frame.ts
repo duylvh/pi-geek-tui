@@ -4,7 +4,8 @@
 //   body     at most a few rows, windowed to keep the SELECTED row visible (panelSel bg, `› ` marker)
 //   hint     Pi's own hint row, or a default one (faint)
 // plus our head row and footer below it (the input row stays hidden while a selector is open), 3 blank prefix cells,
-// and never wider or taller than the slash panel — the footer always stays on screen.
+// and never wider or taller than the slash panel — the footer always stays on screen. In fullscreen the panel
+// floats over the transcript (FloatPane) and the zone keeps the editor's own rows, input included.
 //
 // One seam: InteractiveMode swaps `editorContainer`'s children for every selector, so the container's render is
 // patched once. Pi gives no structured model, so rows are classified by shapes every pi-tui list shares: the
@@ -12,6 +13,7 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { GEEK_PREFIX_WIDTH } from "../presentation/geek-rows.js";
 import { geekBg, geekFg } from "../theme/geek-palette.js";
+import { FloatPane } from "./float-pane.js";
 
 /** Components that already render grammar rows (GeekEditor) set this on their prototype. */
 export const OWN_EDITOR_ROWS = Symbol.for("pi-geek-tui.slot-frame.own-rows");
@@ -259,6 +261,7 @@ function patchContainer(container: RenderableContainer | undefined, mode: any): 
 	const crumbs: Crumbs = { trail: [] };
 	let lastOwnEditor: { renderChrome?(width: number): string[] } | undefined;
 	let frozenChrome: { width: number; rows: string[] } | undefined;
+	let pane: FloatPane | undefined;
 	const ownsEveryRow = (): boolean => container.children.every((child) => child?.[OWN_EDITOR_ROWS]);
 	// Pi's Container routes a click by the child heights of its own last render. A panel is drawn here, not by that
 	// render, so those heights still describe the editor the panel replaced: a click on the panel's first rows reached
@@ -271,19 +274,27 @@ function patchContainer(container: RenderableContainer | undefined, mode: any): 
 			crumbs.child = undefined;
 			lastOwnEditor = children[0] ?? lastOwnEditor;
 			frozenChrome = undefined;
+			pane?.show(undefined);
 			return baseRender(width);
 		}
 		const rows = Number(mode?.ui?.terminal?.rows) || 40;
 		// Keep our head row (path, branch, diff, live state) and the footer under the panel: the zone reads the same
 		// as depth 1 and the footer, which lives inside the editor, stays on screen.
-		const chrome = mode?.editor?.[OWN_EDITOR_ROWS] && typeof mode.editor.renderChrome === "function" ? mode.editor.renderChrome(width) : [];
+		const own = mode?.editor?.[OWN_EDITOR_ROWS] ? mode.editor : undefined;
+		const chrome = typeof own?.renderChrome === "function" ? own.renderChrome(width) : [];
+		const zone = own && mode.ui?.mode === "fullscreen" ? (own.render(width) as string[]) : undefined;
 		let onlyNotices = true;
 		const lines = children.flatMap((child) => {
 			if (child?.[OWN_EDITOR_ROWS]) return child.render(width);
-			const framed = frameSlotChild(child, width, rows, crumbs, chrome.length);
+			const framed = frameSlotChild(child, width, rows, crumbs, (zone ?? chrome).length);
 			onlyNotices &&= framed.notice;
 			return framed.rows;
 		});
+		if (zone && !onlyNotices) {
+			(pane ??= new FloatPane(mode.ui, container)).show({ rows: lines, width, bodyRows: zone.length });
+			return zone;
+		}
+		pane?.show(undefined);
 		// Pi swaps its default editor in for a notice (/reload): keep our last head row and footer around it, so only the
 		// input row changes and the transcript above does not jump while the next instance of our editor loads. Frozen at
 		// the first notice frame: the old editor's statusline sources are torn down during the reload.

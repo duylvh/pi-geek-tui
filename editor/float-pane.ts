@@ -26,16 +26,25 @@ function countContentFrames(tui: any): void {
 	rememberTuiMethodWrapper(tui, "doRender", countingDoRender);
 }
 
-/** The layout box drawing `editor`: its own, or the container it is the child of (Pi's editor slot). */
-export function findEditorBox(box: LayoutBox, editor: object): LayoutBox | undefined {
-	const children = (box.component as { children?: unknown }).children;
-	if (box.component === editor || (Array.isArray(children) && children.includes(editor))) return box;
+function findBox(box: LayoutBox, matches: (box: LayoutBox) => boolean): LayoutBox | undefined {
+	if (matches(box)) return box;
 	if (box.scrollView) return undefined;
 	for (const child of box.children) {
-		const found = findEditorBox(child, editor);
+		const found = findBox(child, matches);
 		if (found) return found;
 	}
 	return undefined;
+}
+
+/** The layout box drawing `editor`: its own, or else the container it is the child of (Pi's editor slot). */
+export function findEditorBox(root: LayoutBox, editor: object): LayoutBox | undefined {
+	return (
+		findBox(root, (box) => box.component === editor) ??
+		findBox(root, (box) => {
+			const children = (box.component as { children?: unknown }).children;
+			return Array.isArray(children) && children.includes(editor);
+		})
+	);
 }
 
 /**
