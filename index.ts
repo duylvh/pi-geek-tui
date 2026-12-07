@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Editor } from "@earendil-works/pi-tui";
 import {
   getAgentDir,
   AssistantMessageComponent,
@@ -316,7 +317,11 @@ export default function (pi: ExtensionAPI) {
 
 		modules.setCoreMessageBlockTheme(sessionUi.theme);
 
+		let installingMainEditor = true;
 		sessionUi.setEditorComponent((tui, theme, kb) => {
+			// Extensions such as ask_user reuse this factory for their own text inputs. Those get Pi's plain editor:
+			// a second input zone would draw the head row and statusline inside them and rebind the session's paste state.
+			if (!installingMainEditor) return new Editor(tui, theme);
 			const uiTheme = (sessionUi.theme ?? theme) as any;
 			restoreTerminalBackgroundForCurrentSession?.();
 			restoreTerminalBackgroundForCurrentSession = undefined;
@@ -367,5 +372,6 @@ export default function (pi: ExtensionAPI) {
 				modules.attachEditorImages(text, images, editor.getImageAttachments(), modelInput);
 			return editor;
 		});
+		installingMainEditor = false;
 	});
 }
