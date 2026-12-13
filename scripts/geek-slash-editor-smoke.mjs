@@ -67,7 +67,7 @@ expect("menu disappears with the autocomplete", headIndex(editor.render(100).map
 	expect("closing slash menu: Pi's stale list rows are not drawn below the input", headIndex(stale) === 0 && !stale.some((r) => r.includes("model")), JSON.stringify(stale));
 	editor.autocompleteList = listOf([{ value: "src/", label: "src/", description: "" }]);
 	const files = editor.render(100).map(strip);
-	expect("a new non-slash list below the input is still drawn", files.some((r) => r.includes("src/")), JSON.stringify(files));
+	expect("a new non-slash list is drawn as the files panel above the head", files.slice(0, headIndex(files)).some((r) => r.includes("files")) && files.slice(0, headIndex(files)).some((r) => r.includes("src/")), JSON.stringify(files));
 	editor.autocompleteState = undefined;
 	editor.autocompleteList = undefined;
 	editor.render(100);
@@ -134,7 +134,16 @@ expect("menu disappears with the autocomplete", headIndex(editor.render(100).map
 	expect("inline /co with regular completion shows menu rows listing /compact", inline.length > 0 && inline.some((r) => r.includes("/compact")), JSON.stringify(inline));
 	const files = [{ value: "/Users/", label: "Users/" }];
 	const forced = aboveHead("force", { filteredItems: files, selectedIndex: 0, maxVisible: 6, render: () => files.map((item) => `  ${item.label}`) });
-	expect("inline /co with forced path completion shows no menu", forced.length === 0, JSON.stringify(forced));
+	expect("inline /co with forced path completion shows the files panel, not commands", forced.some((r) => r.includes("files")) && forced.some((r) => r.includes("› Users/")) && !forced.some((r) => r.includes("commands")), JSON.stringify(forced));
+	// `@` mentions: file items (name + directory) in the panel above the head, nothing of Pi's list below the input.
+	editor.setText("look at @edi");
+	editor.autocompleteState = "regular";
+	const mention = [{ value: "@editor/geek-editor.ts", label: "geek-editor.ts", description: "editor/geek-editor.ts" }, { value: "@editor/float-pane.ts", label: "float-pane.ts", description: "editor/float-pane.ts" }];
+	editor.autocompleteList = { filteredItems: mention, selectedIndex: 0, maxVisible: 6, render: () => mention.map((item) => `  → ${item.label}`) };
+	const mentionRows = editor.render(100).map(strip);
+	const mentionHead = headIndex(mentionRows);
+	expect("@ mention: header, items and insert hint sit above the head row", mentionRows[0].includes("files") && mentionRows[0].includes("1/2") && mentionRows[1].includes("› geek-editor.ts") && mentionRows[1].includes("editor/geek-editor.ts") && mentionRows[mentionHead - 1].includes("insert"), JSON.stringify(mentionRows.slice(0, mentionHead)));
+	expect("@ mention: Pi's stock rows are not drawn below the input", !mentionRows.slice(mentionHead).some((r) => r.includes("→") || r.includes("float-pane")), JSON.stringify(mentionRows.slice(mentionHead)));
 	editor.autocompleteState = undefined;
 	editor.autocompleteList = undefined;
 	editor.setText("");
@@ -243,6 +252,18 @@ expect("menu disappears with the autocomplete", headIndex(editor.render(100).map
 	const reclosed = screen();
 	expect("fullscreen: closing the menu restores the exact closed screen", JSON.stringify(reclosed) === JSON.stringify(closed), JSON.stringify(reclosed.slice(head - 5, head)));
 	expect("fullscreen: no overlay entry stays behind, so Pi can still switch TUI mode", !tui.hasOverlayEntries);
+
+	// File completion floats in the same pane as the slash menu.
+	fsEditor.setText("look at @edi");
+	fsEditor.autocompleteState = "regular";
+	fsEditor.autocompleteList = new SelectList([{ value: "@editor/geek-editor.ts", label: "geek-editor.ts", description: "editor/geek-editor.ts" }], 5, editorTheme.selectList);
+	const filesOpen = screen();
+	const filesHead = filesOpen.findIndex((row) => row.slice(4).startsWith(`${" ".repeat(P - 2)}• `));
+	expect("fullscreen: file completion floats right above the head row, which stays put", filesHead === head && filesOpen[head - 3].includes("files") && filesOpen[head - 2].includes("› geek-editor.ts"), JSON.stringify(filesOpen.slice(head - 4, head + 2)));
+	expect("fullscreen: file completion adds no rows below the input", filesOpen.slice(head + 2).every((row) => !row.includes("geek-editor.ts")), JSON.stringify(filesOpen.slice(head)));
+	close();
+	fsEditor.setText("/");
+	screen();
 
 	// Pi swaps the slot's child for a selector or a new editor (/reload) without telling the old editor.
 	open();
