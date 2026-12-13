@@ -2,6 +2,11 @@
 
 Forked from pi-droid-styling 2.18.0; earlier history: https://github.com/sting8k/pi-droid-styling/blob/main/CHANGELOG.md
 
+## 0.4.3 - 2026-12-14
+
+### Fixed
+- File completion (`@` mentions and Tab path completion) now opens in the same panel as the slash menu, right above the input head row and floating over the transcript in fullscreen. It used to show Pi's stock list under the input, with `→` markers and no panel background, which pushed the input up. The panel is headed `files`, shows each file's name with its directory, and its hint reads `tab/↩ insert`.
+
 ## 0.4.2 - 2026-12-08
 
 ### Changed

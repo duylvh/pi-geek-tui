@@ -13,13 +13,17 @@ export type SlashMenuModel = {
 	maxVisible: number;
 	/** Prefix a missing `/` (user is still typing the command name). */
 	withSlash: boolean;
+	/** `files`: Pi's file and path completion (`@` mentions, Tab) in the same panel, with its own header and hint. */
+	kind?: "commands" | "files";
 };
 
 const INSET = 1; // every panel row (header, hint, items) starts one cell in, like the editor-slot panel
 const MARKER_WIDTH = 2;
 const MIN_COMMAND_COLUMN = 10;
-const MAX_COMMAND_COLUMN = 20;
-const HINT_TEXT = " ↑↓ select · tab fill · ↩ run · esc close";
+const KINDS = {
+	commands: { label: " commands", empty: " no matching commands", hint: " ↑↓ select · tab fill · ↩ run · esc close", maxColumn: 20 },
+	files: { label: " files", empty: " no matching files", hint: " ↑↓ select · tab/↩ insert · esc close", maxColumn: 32 },
+};
 
 function oneLine(text: string | undefined): string {
 	return (text ?? "").replace(/[\r\n]+/g, " ").trim();
@@ -54,19 +58,20 @@ export function renderSlashMenu(model: SlashMenuModel, width: number, hints: Rec
 		return prefix + geekBg(surface, clipped + pad);
 	};
 
+	const kind = KINDS[model.kind ?? "commands"];
 	const rows: string[] = [];
 
 	const counter = `${count === 0 ? 0 : selected + 1}/${count} `;
-	const label = " commands";
+	const label = kind.label;
 	const gap = Math.max(1, panelWidth - safeVisibleWidth(label) - counter.length);
 	rows.push(row("panel", `${geekFg("dim", label)}${" ".repeat(gap)}${geekFg("faint", counter)}`));
 
 	if (visible.length === 0) {
-		rows.push(row("panel", geekFg("faint", " no matching commands")));
+		rows.push(row("panel", geekFg("faint", kind.empty)));
 	} else {
 		const names = visible.map((item) => commandName(item, model.withSlash));
 		const longest = Math.max(...names.map((name) => safeVisibleWidth(name)));
-		const column = Math.max(MIN_COMMAND_COLUMN, Math.min(MAX_COMMAND_COLUMN, longest + 2));
+		const column = Math.max(MIN_COMMAND_COLUMN, Math.min(kind.maxColumn, longest + 2));
 		visible.forEach((item, i) => {
 			const isSelected = start + i === selected;
 			const name = safeTruncateToWidth(names[i]!, column - 1, "…");
@@ -80,7 +85,7 @@ export function renderSlashMenu(model: SlashMenuModel, width: number, hints: Rec
 		});
 	}
 
-	rows.push(row("panel", geekFg("faint", HINT_TEXT)));
+	rows.push(row("panel", geekFg("faint", kind.hint)));
 	return rows;
 }
 

@@ -13,7 +13,7 @@ import { geekBg, geekFg } from "../theme/geek-palette.js";
 import { ImageAttachmentList, pastedImageFilePath, setImageStoreDir, type ImageAttachment } from "./image-attachments.js";
 import { getLiveState } from "./live-state.js";
 import { FloatPane } from "./float-pane.js";
-import { renderSlashMenu, routeSlashMenuMouse } from "./slash-menu.js";
+import { renderSlashMenu, routeSlashMenuMouse, type SlashMenuModel } from "./slash-menu.js";
 import { renderStatusline } from "./statusline.js";
 import { OWN_EDITOR_ROWS } from "./slot-frame.js";
 import { TICK_MS, shimmerWord } from "./shimmer.js";
@@ -92,9 +92,9 @@ function colorImageTokens(text: string): string {
 
 export class GeekEditor extends CustomEditor {
 	private ticker: ReturnType<typeof setInterval> | undefined;
-	/** Last render, top to bottom: in-flow slash menu rows (its item rows), head, input, file autocomplete, footer; `slash` while the menu is open anywhere. */
+	/** Last render, top to bottom: in-flow menu rows (its item rows), head, input, Pi's own autocomplete rows, footer; `slash` while the menu is open anywhere. */
 	private mouseRows = { menu: 0, items: 0, input: 0, autocomplete: 0, slash: false };
-	/** Fullscreen only: the slash menu floats over the transcript instead of taking editor rows. */
+	/** Fullscreen only: the menu (slash commands, file completion) floats over the transcript instead of taking editor rows. */
 	private slashPane: FloatPane | undefined;
 	private slashPaneItems = 0;
 	/** The autocomplete list last drawn as the slash menu; while Pi still holds it after the text left slash context, its rows stay hidden. */
@@ -284,23 +284,27 @@ export class GeekEditor extends CustomEditor {
 		});
 	}
 
-	private slashItems(): { items: SlashItem[]; selected: number; maxVisible: number; withSlash: boolean } | null {
+	/** Pi's open autocomplete as a panel model: slash commands, or (any other list) file and path completion. */
+	private menuItems(): (SlashMenuModel & { slash: boolean }) | null {
 		const state = (this as any).state as { lines?: string[]; cursorLine?: number; cursorCol?: number } | undefined;
-		if (!state || !Array.isArray(state.lines)) return null;
+		const list = (this as any).autocompleteList as { filteredItems?: SlashItem[]; selectedIndex?: number; maxVisible?: number } | undefined;
+		if (!(this as any).autocompleteState || !list || !Array.isArray(list.filteredItems) || !state || !Array.isArray(state.lines)) return null;
 		const line = state.lines[state.cursorLine ?? 0] ?? "";
 		const raw = line.slice(0, Math.max(0, state.cursorCol ?? 0));
 		const before = raw.trimStart();
 		const lineStart = (state.cursorLine ?? 0) === 0 && before.startsWith("/");
 		const inline = (this as any).autocompleteState === "regular" && INLINE_SLASH_TOKEN.test(raw);
-		if (!lineStart && !inline) return null;
-		const list = (this as any).autocompleteList as { filteredItems?: SlashItem[]; selectedIndex?: number; maxVisible?: number } | undefined;
-		if (!(this as any).autocompleteState || !list) return null;
-		const items = Array.isArray(list.filteredItems) ? list.filteredItems : [];
+		const slash = lineStart || inline;
+		// Pi clears its list a frame after the slash context ends: that stale list is not a file completion.
+		if (!slash && list === this.menuList) return null;
+		const items = list.filteredItems;
 		return {
 			items,
 			selected: clamp(list.selectedIndex ?? 0, 0, Math.max(0, items.length - 1)),
 			maxVisible: clamp(list.maxVisible ?? 6, 1, 20),
-			withSlash: inline && !lineStart ? true : !before.includes(" "),
+			withSlash: slash && (inline && !lineStart ? true : !before.includes(" ")),
+			kind: slash ? "commands" : "files",
+			slash,
 		};
 	}
 
@@ -348,25 +352,25 @@ export class GeekEditor extends CustomEditor {
 		const border = findLastBorderIndex(parentLines);
 		const parentAutocomplete = border >= 0 ? parentLines.slice(border + 1) : [];
 
-		// Slash commands: popup panel ABOVE the input head (transcript → menu → head → input), floating over the
-		// transcript in fullscreen; other autocompletes (file paths…) keep Pi's rows below the input.
-		const slash = this.slashItems();
+		// Autocomplete (slash commands, file paths): popup panel ABOVE the input head (transcript → menu → head →
+		// input), floating over the transcript in fullscreen. Only a list without items to read keeps Pi's rows.
+		const open = this.menuItems();
 		const list = (this as any).autocompleteList;
-		if (slash) this.menuList = list;
+		if (open?.slash) this.menuList = list;
 		else if (list !== this.menuList) this.menuList = undefined;
-		const hints = slash ? this.slashHints() : {};
+		const hints = open?.slash ? this.slashHints() : {};
 		const pane = this.floatingMenu();
-		const menuRows = slash ? renderSlashMenu(slash, width, hints) : [];
+		const menuRows = open ? renderSlashMenu(open, width, hints) : [];
 		const menu = pane ? [] : menuRows;
-		const autocomplete = slash || this.menuList ? [] : parentAutocomplete.map((line) => geekRow("blank", line, width));
+		const autocomplete = open || this.menuList ? [] : parentAutocomplete.map((line) => geekRow("blank", line, width));
 
 		const input = this.renderInputLines(this.getText(), width);
 		const body = [this.headRow(width), ...input, ...autocomplete, ...this.footerRows(width)];
 		if (pane) {
-			this.slashPaneItems = slash && slash.items.length > 0 ? menuRows.length - 2 : 0;
-			pane.show(slash ? { rows: menuRows, width, bodyRows: body.length } : undefined);
+			this.slashPaneItems = open && open.items.length > 0 ? menuRows.length - 2 : 0;
+			pane.show(open ? { rows: menuRows, width, bodyRows: body.length } : undefined);
 		}
-		this.mouseRows = { menu: menu.length, items: slash && slash.items.length > 0 ? menu.length - 2 : 0, input: input.length, autocomplete: autocomplete.length, slash: !!slash };
+		this.mouseRows = { menu: menu.length, items: open && open.items.length > 0 ? menu.length - 2 : 0, input: input.length, autocomplete: autocomplete.length, slash: !!open };
 		this.syncTicker();
 		return [...menu, ...body];
 	}

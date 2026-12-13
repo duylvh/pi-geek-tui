@@ -132,7 +132,9 @@ surface from the body column, every row inset 1 cell: header ` commands` dim + f
 Pi's `maxVisible` command rows (window follows the selection; selected row on `panelSel` with an accent `› `,
 command ink/accent in a 10..20-cell column, description dim with live hints such as `/model … · now <id>`), then a
 faint hint row ` ↑↓ select · tab fill · ↩ run · esc close`. Mouse: click selects/runs the clicked row, wheel moves
-the selection anywhere over the panel. Other autocompletes (file paths) keep Pi's rows below the input.
+the selection anywhere over the panel. File and path completion (`@` mentions, Tab) uses the same panel in the same
+place, with header ` files`, a 10..32-cell name column, the directory as the description and the hint
+` ↑↓ select · tab/↩ insert · esc close`; nothing of Pi's list is drawn below the input.
 Anything else Pi puts in the editor slot (settings/model/session/tree selectors, extension select/input/editor,
 login dialogs) uses the same grammar as the slash menu: 3 blank prefix cells, a panel background body, the
 stock border strokes replaced by blank panel rows, `→` selection marker shown as `›`, never wider than the row.
